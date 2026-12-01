@@ -292,7 +292,10 @@ TOOLS = [
 
 for tool_spec in TOOLS:
     # Apply the same device-name boundary to every console tool and alias.
-    for field in ("device_ip", "name"):
+    # 问题点 #4：section / target_ip / source_ip 同样会被拼接进 CLI 命令行，
+    # 必须与 device_ip/name 一样限制为单行字符串，防止通过 \r\n 注入
+    # 额外命令绕过 validate_commands 的白名单校验。
+    for field in ("device_ip", "name", "section", "target_ip", "source_ip"):
         field_schema = tool_spec.input_schema.get("properties", {}).get(field)
         if field_schema is not None:
             field_schema.update(SINGLE_LINE_STRING)

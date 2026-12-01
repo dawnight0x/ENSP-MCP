@@ -29,6 +29,8 @@ _ANSI_CSI_RE = re.compile(rb"\x1b\[[0-?]*[ -/]*[@-~]")
 _ANSI_OSC_RE = re.compile(rb"\x1b\][^\x07]*(?:\x07|\x1b\\)")
 _IAC = 0xFF
 _CLI_ERROR_RE = re.compile(r"^\s*(?:Error\s*:|错误\s*[:：])", re.IGNORECASE | re.MULTILINE)
+# 问题点 #7（真实设备修复，来自 ai 仓 980362c）：部分 VRP 版本在 y/n 括号
+# 提示之后还会追加一次 [Y]/[N] 方括号确认，需要可选地匹配该后缀。
 _SAVE_CONFIRM_RE = re.compile(
     r"(?:\[\s*y\s*/\s*n\s*\]|\(\s*y\s*/\s*n\s*\))"
     r"(?:\s*\[\s*[ynYN]\s*\])?"
@@ -43,7 +45,7 @@ _SAVE_SUCCESS_RE = re.compile(
     r"^\s*(?:Info\s*:\s*)?(?:"
     r"Save\s+(?:the\s+)?(?:current\s+)?configuration\s+successfully[.!]?"
     r"|(?:The\s+)?(?:current\s+)?configuration\s+(?:was\s+|has\s+been\s+)?saved\s+(?:to\s+the\s+device\s+)?successfully[.!]?"
-    r"|Configuration\s+file\s+had\s+been\s+saved\s+successfully[.!]?"
+    r"|Configuration\s+file\s+had\s+been\s+saved\s+successfully[.!]?"  # 问题点 #7（真实设备修复）
     r"|Successfully\s+saved\s+(?:the\s+)?(?:current\s+)?configuration[.!]?"
     r"|配置(?:文件)?保存成功[。.!]?"
     r")\s*$", re.IGNORECASE | re.MULTILINE
@@ -321,8 +323,8 @@ class HuaweiConsole:
         if not self._sock:
             raise RuntimeError("Socket not connected")
         publish("command_send", device=self.device_label, text=text, payload={"command": text})
-        # VRP treats CR as the command terminator. Sending LF as well can be
-        # consumed by an interactive save prompt before we can answer it.
+        # 问题点 #7（真实设备修复，来自 ai 仓 980362c）：VRP 以 CR 作为命令终止符；
+        # 额外发送的 LF 会被交互式保存提示吞掉，导致确认应答失效，因此只发送 \r。
         self._sock.sendall((text + "\r").encode("utf-8"))
         sysname = _SYSNAME_RE.fullmatch(text.strip())
         if sysname is not None:

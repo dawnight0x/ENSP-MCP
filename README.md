@@ -1,5 +1,7 @@
 # ENSP-MCP
 
+[English](README_EN.md) | 简体中文
+
 让 AI 通过 MCP 协议管理华为 eNSP 模拟网络设备，并提供拓扑可视化工具。
 
 ## 功能概览
@@ -155,7 +157,7 @@ AI 会优先通过读取当前网页生成的 `topology.json`、`get_topology_co
 - 终端输出面板展示连接、命令发送和回显内容
 - MCP 调用记录展示高层工具调用与异常信息
 - 支持拓扑重新同步与一键清空
-- 支持深色 / 浅色主题切换
+- 支持深色 / 浅色主题：默认跟随系统设置，手动切换后记住选择
 - 支持终端字体大小调整
 - 支持日志区拖拽调整高度
 - 支持桌面端中等宽度与缩放场景下的布局优化
@@ -238,11 +240,15 @@ eNSP-MCP/
 ├── pyproject.toml             # Python 版本约束与依赖声明
 ├── uv.lock                    # uv 依赖锁文件
 ├── requirements.txt           # 直接运行依赖
-├── README.md                  # 安装与使用说明
+├── README.md                  # 中文安装与使用说明
+├── README_EN.md               # 英文安装与使用说明
 ├── index.html                 # 唯一前端入口
 ├── topo-viewer.css            # Web UI 样式
 ├── topo-viewer.js             # Web UI 逻辑
 ├── prompts.md                 # 客户端可直接粘贴的角色提示词
+├── docs/
+│   ├── architecture.svg       # 架构图
+│   └── demo.gif               # 界面演示
 └── ensp_mcp_server/           # MCP Server 主包
     ├── __init__.py
     ├── server.py              # MCP Server 入口 & 工具注册
@@ -275,7 +281,7 @@ eNSP-MCP/
 
 ## 社区反馈
 
-欢迎在 [Issues](../../issues) 中留下你的想法或提出建议，一起完善这个项目。
+欢迎在 [Issues](https://github.com/dawnight0x/ENSP-MCP/issues) 中留下你的想法或提出建议，一起完善这个项目。
 
 ## License
 

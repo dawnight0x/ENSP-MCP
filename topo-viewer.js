@@ -62,25 +62,54 @@ function sanitizeStreamText(value) {
 
 function applyTheme(theme) {
   state.theme = theme === "dark" ? "dark" : "light";
-  document.body.dataset.theme = state.theme;
+  // 主题统一挂在 <html> 上，与 index.html 首帧前的内联预初始化脚本保持一致
+  document.documentElement.dataset.theme = state.theme;
+  // 同步浏览器 UI 主题色（移动浏览器地址栏/窗口边框等）
+  const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+  if (metaThemeColor) {
+    metaThemeColor.setAttribute("content", state.theme === "dark" ? "#16130f" : "#f4f1e9");
+  }
   $("btnThemeToggle").setAttribute("aria-pressed", state.theme === "dark" ? "true" : "false");
   $("btnThemeToggle").setAttribute("data-tip", state.theme === "dark" ? "切换到浅色主题" : "切换到深色主题");
   $("btnThemeToggle").setAttribute("aria-label", state.theme === "dark" ? "切换到浅色主题" : "切换到深色主题");
 }
 
 function initTheme() {
-  let initialTheme = "light";
-  try {
-    const storedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (storedTheme === "light" || storedTheme === "dark") {
-      initialTheme = storedTheme;
-    } else if (window.matchMedia?.("(prefers-color-scheme: dark)").matches) {
-      initialTheme = "dark";
-    }
-  } catch {
+  // 首帧主题已由 index.html 的内联脚本写到 <html data-theme>，直接沿用，
+  // 避免重复计算与首帧不一致；属性缺失时按“本地存储 → 系统偏好”兜底。
+  let initialTheme = document.documentElement.getAttribute("data-theme");
+  if (initialTheme !== "light" && initialTheme !== "dark") {
     initialTheme = "light";
+    try {
+      const storedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
+      if (storedTheme === "light" || storedTheme === "dark") {
+        initialTheme = storedTheme;
+      } else if (window.matchMedia?.("(prefers-color-scheme: dark)").matches) {
+        initialTheme = "dark";
+      }
+    } catch {
+      initialTheme = "light";
+    }
   }
   applyTheme(initialTheme);
+
+  // 未手动选择过主题时，跟随系统深浅色模式实时切换；一旦用户点过切换按钮
+  // （localStorage 里有了明确值），就以用户选择为准，不再跟随系统。
+  try {
+    window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener("change", (event) => {
+      let storedTheme = null;
+      try {
+        storedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
+      } catch {
+        storedTheme = null;
+      }
+      if (storedTheme !== "light" && storedTheme !== "dark") {
+        applyTheme(event.matches ? "dark" : "light");
+      }
+    });
+  } catch {
+    // 忽略不支持 matchMedia 的嵌入式环境
+  }
 }
 
 function applyFontSize(size) {
@@ -717,16 +746,25 @@ async function resyncTopology() {
 }
 
 async function clearTopology() {
-  const confirmed = window.confirm("确定要清空当前拓扑吗？这会删除已保存的 topology.json，并移除本次拓扑同步到注册表的设备。");
+  // 问题点 #3：确认文案如实说明 —— 清空会移除全部已注册设备（含手动注册），
+  // 与后端 clear_registered_devices() 的实际行为一致。
+  const confirmed = window.confirm("确定要清空当前拓扑吗？这会删除已保存的 topology.json，并清空全部已注册设备（含手动注册与本次拓扑同步的设备）。");
   if (!confirmed) return;
 
-  const response = await fetch("/api/topology/clear", { method: "POST" });
+  // 问题点 #2：POST 显式携带 application/json，满足服务端 Content-Type 校验
+  const response = await fetch("/api/topology/clear", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+  });
   const json = await response.json();
   if (!response.ok || !json.ok) {
     throw new Error(json.error || "清空拓扑失败");
   }
 
-  if (!json.registry?.count && !json.registry?.restored_count && !state.topology && !state.topologyName) {
+  // 问题点 #9：restored_count 位于 registry.topology_cleanup 下
+  // （后端实际返回结构为 { registry: { topology_cleanup: {…, restored_count}, … } }），
+  // 原先的 json.registry?.restored_count 恒为 undefined。
+  if (!json.registry?.count && !json.registry?.topology_cleanup?.restored_count && !state.topology && !state.topologyName) {
     showToast("当前没有可清空的拓扑或同步设备");
     return;
   }

@@ -13,7 +13,7 @@ from queue import Empty, Queue
 from typing import Any, Iterator
 from uuid import uuid4
 
-from .config import _device_registry, _get_device_port
+from .config import _device_registry, _get_device_port, registry_snapshot
 
 
 def _utc_now() -> str:
@@ -72,7 +72,8 @@ def _resolve_device_label(host: str | None, port: int | None) -> str | None:
         return None
 
     if host in {"127.0.0.1", "localhost"} and port is not None:
-        for name, entry in _device_registry.items():
+        # 问题点 #5：遍历注册表使用锁内快照，避免与变更线程并发冲突
+        for name, entry in registry_snapshot().items():
             if _get_device_port(entry) == port:
                 return name
         return f"{host}:{port}"

@@ -8,7 +8,7 @@ import logging
 import socket
 from typing import Optional
 
-from ..config import _resolve_device, _device_registry, _get_device_port
+from ..config import _resolve_device, _device_registry, _get_device_port, registry_snapshot
 from ..console import HuaweiConsole, has_cli_error as _has_cli_error
 from ..exceptions import ToolFailure
 from ..validation import validate_commands, validate_name
@@ -36,6 +36,14 @@ def _console_port_error(device_ip: str, port: int) -> str:
 def _command_result(heading: str, output: str) -> str:
     result = f"{heading}\n{output}"
     return ToolFailure(result) if _has_cli_error(output) else result
+
+
+def _validate_cli_argument(value: str, label: str) -> str:
+    # 问题点 #4：纵深防御 —— 即使绕过 MCP schema 直连调用，拼接进 CLI 命令行
+    # 的参数也必须是单行非空字符串，防止 \r\n 注入多条命令绕过 validate_commands。
+    if not isinstance(value, str) or not value.strip() or any(c in value for c in "\r\n\x00"):
+        raise ValueError(f"{label} 必须是非空的单行字符串")
+    return value.strip()
 
 
 # ==================== 核心工具 ====================
@@ -102,6 +110,8 @@ def save_config(device_ip: str) -> str:
 def get_running_config(device_ip: str, section: Optional[str] = None) -> str:
     """获取设备当前运行配置，可选 section 过滤"""
     try:
+        if section is not None:
+            section = _validate_cli_argument(section, "section")  # 问题点 #4
         with _connect(device_ip, timeout=30) as c:
             if section:
                 command = f"display current-configuration | section {section}"
@@ -128,6 +138,9 @@ def ping_from_device(
 ) -> str:
     """从设备发起 Ping 测试"""
     try:
+        target_ip = _validate_cli_argument(target_ip, "target_ip")  # 问题点 #4
+        if source_ip:
+            source_ip = _validate_cli_argument(source_ip, "source_ip")  # 问题点 #4
         # VRP's -t timeout is in milliseconds; 2 would be too short for
         # ordinary eNSP links and makes healthy targets look unreachable.
         command = f"ping -c {count} -t 2000"
@@ -150,6 +163,9 @@ def traceroute_from_device(
 ) -> str:
     """从设备发起 Traceroute"""
     try:
+        target_ip = _validate_cli_argument(target_ip, "target_ip")  # 问题点 #4
+        if source_ip:
+            source_ip = _validate_cli_argument(source_ip, "source_ip")  # 问题点 #4
         command = "tracert"
         if source_ip:
             command += f" -a {source_ip}"
@@ -166,8 +182,14 @@ def traceroute_from_device(
 
 def health_check(device_ip: str) -> str:
     """单台设备健康检查：TCP 端口检测 + 轻量命令测试"""
-    host, port = _resolve_device(device_ip)
     results = [f"[{device_ip}] 健康检查报告:"]
+    # 观察项 ②：未注册设备名给出友好提示，并保证批量检查（multi_health_check）
+    # 不会因单个未注册名称抛异常而中断。
+    try:
+        host, port = _resolve_device(device_ip)
+    except ValueError as exc:
+        results.append(f"  {exc}")
+        return ToolFailure("\n".join(results))
 
     if port <= 0 or port > 65535:
         results.append(f"  {_console_port_error(device_ip, port)}")
@@ -202,10 +224,12 @@ def health_check(device_ip: str) -> str:
 
 def multi_health_check(device_names: list[str] | None = None) -> str:
     """批量健康检查"""
+    # 问题点 #5：Web 线程可能并发清空注册表，这里使用锁内快照读取设备名列表
+    snapshot = registry_snapshot()
     if not device_names:
-        if not _device_registry:
+        if not snapshot:
             return "没有注册任何设备，请先注册设备。"
-        device_names = list(_device_registry.keys())
+        device_names = list(snapshot)
 
     results = [f"批量健康检查（{len(device_names)} 台设备）:"]
     results.append("=" * 50)

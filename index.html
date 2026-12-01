@@ -3,7 +3,26 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- 主题色随深浅模式变化，由 topo-viewer.js 的 applyTheme() 同步更新 -->
+<meta name="theme-color" id="metaThemeColor" content="#f4f1e9">
 <title>ENSP ops</title>
+<!-- 观察项 ③：data: 空图标阻止浏览器自动请求 /favicon.ico（本地服务无图标资源，避免产生 404 日志噪音） -->
+<link rel="icon" href="data:,">
+<!-- 主题预初始化：首帧绘制前把 data-theme 写到 <html>，避免深色用户先闪一帧浅色（FOUC）。
+     必须放在样式表之前且保持内联，保证同步执行；与 topo-viewer.js 的 THEME_STORAGE_KEY 保持一致。 -->
+<script>
+(function () {
+  try {
+    var t = window.localStorage.getItem("ensp-ops-theme");
+    if (t !== "light" && t !== "dark") {
+      t = (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
+    }
+    document.documentElement.setAttribute("data-theme", t);
+  } catch (e) {
+    document.documentElement.setAttribute("data-theme", "light");
+  }
+})();
+</script>
 <link rel="stylesheet" href="topo-viewer.css">
 </head>
 <body>
